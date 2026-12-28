@@ -4,13 +4,31 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-28
 
 ### Added
 
 - Configurable, ordered CSRF cookie names on `AllauthProvider`, supporting
   secure production names such as `__Secure-csrftoken` with a development
   `csrftoken` fallback.
+
+### Changed
+
+- Upgraded `@simplewebauthn/browser` from 13 to 14. The `useWebAuthn` API and
+  browser behavior are unchanged, but version 14 officially supports only
+  Node.js 22 and later, which matters if you import the library during
+  server-side rendering or in tests.
+
+### Fixed
+
+- A CSRF cookie whose value is not valid percent-encoding is now ignored
+  instead of making every mutating request throw.
+
+### Security
+
+- `useSocialAuth().redirectToProvider()` removes its hidden form from the DOM
+  right after submitting it, so the CSRF token no longer lingers in the page if
+  the navigation is cancelled.
 
 ## [0.3.0] - 2026-07-03
 
