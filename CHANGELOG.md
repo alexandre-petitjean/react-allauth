@@ -14,10 +14,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Upgraded `@simplewebauthn/browser` from 13 to 14. The `useWebAuthn` API and
-  browser behavior are unchanged, but version 14 officially supports only
-  Node.js 22 and later, which matters if you import the library during
-  server-side rendering or in tests.
+- **Breaking:** Node.js 22 is now the minimum supported version, declared in
+  `engines`. This matters if you import the library during server-side
+  rendering or in tests; browser usage is unaffected.
+- Upgraded `@simplewebauthn/browser` from 13 to 14, which also requires Node.js
+  22. The `useWebAuthn` API and browser behavior are unchanged.
 
 ### Fixed
 
