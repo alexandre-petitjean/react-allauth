@@ -7,6 +7,9 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'happy-dom',
+    // Same origin as TEST_BASE_URL: otherwise happy-dom sends CORS preflights,
+    // which MSW 3 reports as unhandled requests.
+    environmentOptions: { happyDOM: { url: 'http://localhost:8000' } },
     setupFiles: ['./src/test/setup.ts'],
     // The e2e suite is Playwright's, not Vitest's.
     exclude: [...configDefaults.exclude, 'e2e/**'],
