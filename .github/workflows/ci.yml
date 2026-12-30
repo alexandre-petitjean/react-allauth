@@ -32,11 +32,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - name: Start the playground backend
-        run: docker compose up -d --build
-        working-directory: playground/backend
-      - run: npx playwright install --with-deps chromium
+      - name: Start the playground backend, install npm packages and the browser
+        # The image build and the downloads run side by side; the next step waits
+        # for the backend. Headless runs only need the headless shell.
+        run: |
+          (cd playground/backend && docker compose up -d --build) &
+          stack=$!
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          wait "$stack"
       - name: Wait for the backend
         run: |
           for i in $(seq 1 30); do
