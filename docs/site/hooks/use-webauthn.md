@@ -22,6 +22,8 @@ interface UseWebAuthnResult {
   remove(ids: number[]): Promise<void>
   /** Sign up passwordless: create the account, then register a passkey. */
   signup(data: PasskeySignupData, name?: string): Promise<AuthFlowResponse>
+  /** Register the passkey of a pending `mfa_signup_webauthn` flow. */
+  completeSignup(name?: string): Promise<AuthFlowResponse>
 }
 ```
 
@@ -34,6 +36,16 @@ run the browser prompt, post the credential (requires
 ```tsx
 const { signup } = useWebAuthn()
 const response = await signup({ email: 'new@example.com' }, 'My passkey')
+```
+
+When the email must be verified first, `signup` returns with a pending
+`verify_email` flow. Verify it with `useEmails().verify`, then register the
+passkey:
+
+```tsx
+if (flow?.current?.id === 'mfa_signup_webauthn') {
+  await completeSignup('My passkey')
+}
 ```
 
 ## Example

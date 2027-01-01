@@ -21,7 +21,8 @@ export interface UseAuthResult {
   /** Error from the initial session check, or `null`. */
   error: Error | null
   login(credentials: LoginCredentials): Promise<AuthFlowResponse>
-  signup(data: SignupData): Promise<AuthFlowResponse>
+  /** Extra keys of `data` are sent as is, for a custom signup form. */
+  signup<T extends SignupData>(data: T): Promise<AuthFlowResponse>
   logout(): Promise<AuthFlowResponse>
   reauthenticate(data: ReauthenticateData): Promise<AuthFlowResponse>
   /** Email a one-time login code; opens the `login_by_code` flow. */

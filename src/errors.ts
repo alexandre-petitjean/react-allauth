@@ -1,4 +1,14 @@
-import type { AllauthError, AllauthResponse } from './types'
+import type {
+  AllauthError,
+  AllauthResponse,
+  AuthenticationData,
+  Flow,
+} from './types'
+
+/** Whether the session is valid but the action needs a fresh proof of identity. */
+export function isReauthenticationRequired(response: AllauthResponse): boolean {
+  return response.status === 401 && response.meta?.is_authenticated === true
+}
 
 /**
  * Thrown by mutating hook methods that return `void` when the server responds
@@ -8,6 +18,13 @@ import type { AllauthError, AllauthResponse } from './types'
 export class AllauthRequestError extends Error {
   readonly status: number
   readonly errors: AllauthError[]
+  /**
+   * True when the user is logged in but must confirm their identity again.
+   * False on a 401 means the session is over.
+   */
+  readonly reauthenticationRequired: boolean
+  /** Flows advertised with the error, e.g. the accepted ways to re-authenticate. */
+  readonly flows: Flow[]
 
   constructor(response: AllauthResponse) {
     const errors = response.errors ?? []
@@ -15,6 +32,8 @@ export class AllauthRequestError extends Error {
     this.name = 'AllauthRequestError'
     this.status = response.status
     this.errors = errors
+    this.reauthenticationRequired = isReauthenticationRequired(response)
+    this.flows = (response.data as AuthenticationData | undefined)?.flows ?? []
   }
 }
 

@@ -227,3 +227,35 @@ test('resets a forgotten password from the emailed link', async ({ page }) => {
   await logIn(page, email, newPassword)
   await expect(page.getByText(/Signed in as/)).toBeVisible()
 })
+
+test('signs up with a passkey once the email is verified', async ({ page }) => {
+  // A software authenticator answers the browser's passkey prompt.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+    },
+  })
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/')
+
+  const form = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Passkey account' }),
+  })
+  await form.getByLabel('Email').fill(email)
+  await form.getByRole('button', { name: 'Create account' }).click()
+
+  const verifyForm = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Verify your email' }),
+  })
+  await verifyForm.getByLabel('Code').fill(await latestCodeFor(email))
+  await verifyForm.getByRole('button', { name: 'Verify' }).click()
+
+  await form.getByRole('button', { name: 'Create passkey' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+})

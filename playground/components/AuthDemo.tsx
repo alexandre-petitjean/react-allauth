@@ -3,6 +3,7 @@ import { CredentialsForm } from './CredentialsForm'
 import { ForgotPasswordForm } from './ForgotPasswordForm'
 import { LoginByCodeForm } from './LoginByCodeForm'
 import { MfaAuthenticateForm } from './MfaAuthenticateForm'
+import { PasskeySignupForm } from './PasskeySignupForm'
 import { MfaPanel } from './MfaPanel'
 import { ResetPasswordForm } from './ResetPasswordForm'
 import { SessionsPanel } from './SessionsPanel'
@@ -59,6 +60,7 @@ export function AuthDemo() {
       <LoginByCodeForm />
       <ForgotPasswordForm />
       <CredentialsForm title="Sign up" submitLabel="Sign up" onSubmit={signup} />
+      <PasskeySignupForm />
     </div>
   )
 }

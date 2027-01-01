@@ -52,6 +52,21 @@ try {
 }
 ```
 
+Sensitive actions answer 401 until the user confirms their identity again.
+`reauthenticationRequired` tells this case from an ended session, and `flows`
+lists the accepted ways to confirm:
+
+```tsx
+try {
+  await activateTOTP(code)
+} catch (error) {
+  if (error instanceof AllauthRequestError && error.reauthenticationRequired) {
+    const methods = error.flows.map((flow) => flow.id)
+    // ['reauthenticate', 'reauthenticate_by_code']: ask, then retry
+  }
+}
+```
+
 ## Data hooks expose an error channel
 
 Hooks that fetch data (`useConfig`, `useEmails`, `useMFA`, `useSessions`,

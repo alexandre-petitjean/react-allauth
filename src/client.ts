@@ -199,7 +199,7 @@ export class AllauthClient {
     })
   }
 
-  changePassword(input: ChangePasswordInput): Promise<AllauthResponse> {
+  changePassword(input: ChangePasswordInput): Promise<AuthFlowResponse> {
     return this.request('POST', '/account/password/change', input)
   }
 
@@ -281,6 +281,10 @@ export class AllauthClient {
 
   mfaAuthenticate(code: string): Promise<AuthFlowResponse> {
     return this.request('POST', '/auth/2fa/authenticate', { code })
+  }
+
+  mfaTrust(trust: boolean): Promise<AuthFlowResponse> {
+    return this.request('POST', '/auth/2fa/trust', { trust })
   }
 
   mfaReauthenticate(code: string): Promise<AuthFlowResponse> {

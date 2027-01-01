@@ -121,4 +121,48 @@ describe('useMFA', () => {
     expect(response.status).toBe(400)
     expect(response.errors?.[0]?.code).toBe('incorrect_code')
   })
+
+  it('answers the trust-this-browser flow', async () => {
+    let sent: unknown
+    server.use(
+      http.post(`${v1}/auth/2fa/trust`, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({
+          status: 200,
+          data: {},
+          meta: { is_authenticated: true },
+        })
+      }),
+    )
+    const { result } = renderHook(() => useMFA(), { wrapper })
+
+    const response = await act(() => result.current.trust(true))
+    expect(sent).toEqual({ trust: true })
+    expect(response.status).toBe(200)
+  })
+
+  it('tells a re-authentication request from an ended session', async () => {
+    const reply = (isAuthenticated: boolean) =>
+      http.post(`${authPath}/totp`, () =>
+        HttpResponse.json(
+          {
+            status: 401,
+            data: { flows: [{ id: 'reauthenticate' }] },
+            meta: { is_authenticated: isAuthenticated },
+          },
+          { status: 401 },
+        ),
+      )
+    const { result } = renderHook(() => useMFA(), { wrapper })
+
+    server.use(reply(true))
+    await expect(result.current.activateTOTP('123456')).rejects.toMatchObject({
+      reauthenticationRequired: true,
+      flows: [{ id: 'reauthenticate' }],
+    })
+    server.use(reply(false))
+    await expect(result.current.activateTOTP('123456')).rejects.toMatchObject({
+      reauthenticationRequired: false,
+    })
+  })
 })

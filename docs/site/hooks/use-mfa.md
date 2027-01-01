@@ -23,6 +23,8 @@ interface UseMFAResult {
   viewRecoveryCodes(): Promise<string[]>
   /** Complete a pending mfa_authenticate flow with a TOTP or recovery code. */
   authenticate(code: string): Promise<AuthFlowResponse>
+  /** Answer the pending mfa_trust flow: `true` skips 2FA on this browser. */
+  trust(trust: boolean): Promise<AuthFlowResponse>
   /** Re-authenticate with a TOTP or recovery code. */
   reauthenticate(code: string): Promise<AuthFlowResponse>
 }
@@ -66,6 +68,12 @@ if (flow?.current?.id === 'mfa_authenticate') {
   session.
 - `activateTOTP`, `deactivateTOTP`, `generateRecoveryCodes` are mutations
   (throw on failure) and refresh the authenticator list.
-- `authenticate` / `reauthenticate` are flow methods: they return the
+- With `MFA_TRUST_ENABLED = True` on the backend, `authenticate` is followed by
+  a pending `mfa_trust` flow: call `trust(true)` or `trust(false)` to finish the
+  login.
+- With `MFA_RECOVERY_CODES_SHOW_ONCE = True`, `viewRecoveryCodes` returns an
+  empty list once the codes have been shown. `unused_code_count`, in
+  `authenticators`, still tells how many remain.
+- `authenticate` / `trust` / `reauthenticate` are flow methods: they return the
   envelope, apply the session on success, and leave error statuses to the
   caller. Passkey-based MFA goes through [useWebAuthn](./use-webauthn).

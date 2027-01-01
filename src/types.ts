@@ -53,7 +53,7 @@ export interface User {
 
 /** How the current session was authenticated. */
 export interface AuthenticationMethod {
-  method: 'password' | 'code' | 'socialaccount' | 'mfa' | 'reauthenticate'
+  method: 'password' | 'password_reset' | 'code' | 'socialaccount' | 'mfa' | 'reauthenticate'
   at: number
   email?: string
   username?: string
@@ -82,6 +82,8 @@ export type FlowId =
   | 'signup'
   | 'verify_email'
   | 'phone_verify'
+  | 'verify_phone'
+  | 'password_reset_by_code'
   | 'provider_redirect'
   | 'provider_token'
   | 'provider_signup'
@@ -90,6 +92,7 @@ export type FlowId =
   | 'mfa_signup_webauthn'
   | 'mfa_trust'
   | 'reauthenticate'
+  | 'reauthenticate_by_code'
   | 'mfa_reauthenticate'
 
 /** A flow advertised by the server, optionally pending completion. */
@@ -99,6 +102,8 @@ export interface Flow {
   providers?: string[]
   /** Authenticator types, for `mfa_authenticate`. */
   types?: AuthenticatorType[]
+  /** Verified destinations of a code, for `reauthenticate_by_code`. */
+  recipients?: { email?: string; phone?: string }[]
   /** True when this flow is the next required step. */
   is_pending?: boolean
 }

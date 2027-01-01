@@ -243,4 +243,50 @@ describe('useWebAuthn', () => {
       result.current.signup({ email: 'new@example.com' }),
     ).rejects.toMatchObject({ name: 'AllauthRequestError', status: 409 })
   })
+
+  it('returns the validation errors of a refused passkey signup', async () => {
+    server.use(
+      http.post(`${v1}/auth/webauthn/signup`, () =>
+        HttpResponse.json(
+          {
+            status: 400,
+            errors: [{ message: 'Invalid email.', code: 'invalid', param: 'email' }],
+          },
+          { status: 400 },
+        ),
+      ),
+    )
+    const { result } = renderHook(() => useWebAuthn(), { wrapper })
+
+    const response = await act(() => result.current.signup({ email: 'nope' }))
+    expect(response.errors?.[0]?.param).toBe('email')
+  })
+
+  it('stops at email verification, then completes the passkey signup', async () => {
+    const pending = (id: string) =>
+      HttpResponse.json(
+        {
+          status: 401,
+          data: { flows: [{ id, is_pending: true }] },
+          meta: { is_authenticated: false },
+        },
+        { status: 401 },
+      )
+    server.use(
+      http.post(`${v1}/auth/webauthn/signup`, () => pending('verify_email')),
+      http.get(`${v1}/auth/webauthn/signup`, () =>
+        HttpResponse.json({ status: 200, data: { creation_options: { publicKey } } }),
+      ),
+      http.put(`${v1}/auth/webauthn/signup`, () =>
+        HttpResponse.json({ status: 200, meta: { is_authenticated: true }, data: {} }),
+      ),
+    )
+    const { result } = renderHook(() => useWebAuthn(), { wrapper })
+
+    const first = await act(() => result.current.signup({ email: 'new@example.com' }))
+    expect(first.data?.flows?.[0]?.id).toBe('verify_email')
+
+    const last = await act(() => result.current.completeSignup('My passkey'))
+    expect(last.meta?.is_authenticated).toBe(true)
+  })
 })

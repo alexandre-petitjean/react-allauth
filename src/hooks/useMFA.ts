@@ -26,6 +26,11 @@ export interface UseMFAResult {
   viewRecoveryCodes(): Promise<string[]>
   /** Complete a pending mfa_authenticate flow with a TOTP or recovery code. */
   authenticate(code: string): Promise<AuthFlowResponse>
+  /**
+   * Answer the pending mfa_trust flow: `true` skips 2FA on this browser for the
+   * duration set on the backend, `false` only completes the login.
+   */
+  trust(trust: boolean): Promise<AuthFlowResponse>
   /** Re-authenticate with a TOTP or recovery code. */
   reauthenticate(code: string): Promise<AuthFlowResponse>
 }
@@ -82,6 +87,11 @@ export function useMFA(): UseMFAResult {
     [client, applyResponse],
   )
 
+  const trust = useCallback(
+    async (value: boolean) => applyResponse(await client.mfaTrust(value)),
+    [client, applyResponse],
+  )
+
   const reauthenticate = useCallback(
     async (code: string) => applyResponse(await client.mfaReauthenticate(code)),
     [client, applyResponse],
@@ -98,6 +108,7 @@ export function useMFA(): UseMFAResult {
     generateRecoveryCodes,
     viewRecoveryCodes,
     authenticate,
+    trust,
     reauthenticate,
   }
 }
