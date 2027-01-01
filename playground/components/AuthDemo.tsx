@@ -1,9 +1,15 @@
 import { useAuth } from 'react-allauth'
 import { CredentialsForm } from './CredentialsForm'
+import { ForgotPasswordForm } from './ForgotPasswordForm'
 import { LoginByCodeForm } from './LoginByCodeForm'
 import { MfaAuthenticateForm } from './MfaAuthenticateForm'
+import { MfaPanel } from './MfaPanel'
+import { ResetPasswordForm } from './ResetPasswordForm'
 import { SessionsPanel } from './SessionsPanel'
 import { VerifyEmailForm } from './VerifyEmailForm'
+
+// Path of the emailed link, see HEADLESS_FRONTEND_URLS in the backend settings.
+const RESET_PATH = '/account/password/reset/key/'
 
 /** Interactive auth demo: login, signup, logout and current state. */
 export function AuthDemo() {
@@ -11,6 +17,11 @@ export function AuthDemo() {
 
   if (status === 'loading') {
     return <p className="muted">Loading…</p>
+  }
+
+  if (window.location.pathname.startsWith(RESET_PATH)) {
+    const resetKey = window.location.pathname.slice(RESET_PATH.length)
+    return <ResetPasswordForm resetKey={resetKey} />
   }
 
   if (status === 'authenticated') {
@@ -23,6 +34,7 @@ export function AuthDemo() {
         <button className="button" type="button" onClick={() => void logout()}>
           Log out
         </button>
+        <MfaPanel />
         <SessionsPanel />
       </section>
     )
@@ -45,6 +57,7 @@ export function AuthDemo() {
       )}
       <CredentialsForm title="Log in" submitLabel="Log in" onSubmit={login} />
       <LoginByCodeForm />
+      <ForgotPasswordForm />
       <CredentialsForm title="Sign up" submitLabel="Sign up" onSubmit={signup} />
     </div>
   )

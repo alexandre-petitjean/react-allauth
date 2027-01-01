@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { latestCodeFor, messageCountFor } from './helpers/mailpit'
+import {
+  latestCodeFor,
+  latestResetLinkFor,
+  messageCountFor,
+} from './helpers/mailpit'
+import { totpCode } from './helpers/totp'
 
 const SEEDED_EMAIL = 'user@example.com'
 const SEEDED_PASSWORD = 'playground-e2e-pass'
@@ -11,6 +16,40 @@ async function logIn(page: Page, email: string, password: string) {
   await form.getByLabel('Email').fill(email)
   await form.getByLabel('Password').fill(password)
   await form.getByRole('button', { name: 'Log in' }).click()
+}
+
+async function fillSignup(page: Page, email: string, password: string) {
+  const form = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Sign up' }),
+  })
+  await form.getByLabel('Email').fill(email)
+  await form.getByLabel('Password').fill(password)
+  await form.getByRole('button', { name: 'Sign up' }).click()
+}
+
+/**
+ * Create a verified account and stay signed in. Scenarios that change the
+ * password or enable 2FA use their own account, so the seeded one stays usable.
+ */
+async function signUp(page: Page, password: string): Promise<string> {
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/')
+  await fillSignup(page, email, password)
+
+  const verifyForm = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Verify your email' }),
+  })
+  await verifyForm.getByLabel('Code').fill(await latestCodeFor(email))
+  await verifyForm.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+  return email
+}
+
+async function logOut(page: Page) {
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Log in', exact: true }),
+  ).toBeVisible()
 }
 
 test('logs in and out with the seeded user', async ({ page }) => {
@@ -37,12 +76,7 @@ test('signs up and verifies the email by code', async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`
   await page.goto('/')
 
-  const form = page.locator('form', {
-    has: page.getByRole('heading', { name: 'Sign up' }),
-  })
-  await form.getByLabel('Email').fill(email)
-  await form.getByLabel('Password').fill('e2e-signup-pass-123')
-  await form.getByRole('button', { name: 'Sign up' }).click()
+  await fillSignup(page, email, 'e2e-signup-pass-123')
 
   const verifyForm = page.locator('form', {
     has: page.getByRole('heading', { name: 'Verify your email' }),
@@ -110,4 +144,86 @@ test('lists sessions and revokes another device', async ({ browser, page }) => {
   await expect(page.locator('.sessions-list')).toContainText('(current)')
 
   await otherContext.close()
+})
+
+test('enables 2FA, then logs in with a TOTP code and a recovery code', async ({
+  page,
+}) => {
+  // totpCode may wait for the next 30 s period, twice.
+  test.setTimeout(60_000)
+  const password = crypto.randomUUID()
+  const email = await signUp(page, password)
+
+  const panel = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Two-factor authentication' }),
+  }).last()
+  await panel.getByRole('button', { name: 'Set up' }).click()
+  const secret = await panel.getByTestId('totp-secret').innerText()
+
+  // Enabling 2FA is a sensitive action: allauth asks for the password first.
+  await panel.getByLabel('Code').fill(await totpCode(secret))
+  await panel.getByRole('button', { name: 'Activate' }).click()
+  await panel.getByLabel('Password').fill(password)
+  await panel.getByRole('button', { name: 'Confirm' }).click()
+  await panel.getByLabel('Code').fill(await totpCode(secret))
+  await panel.getByRole('button', { name: 'Activate' }).click()
+  await expect(panel.getByRole('status')).toHaveText('Enabled')
+
+  await panel.getByRole('button', { name: 'Show recovery codes' }).click()
+  const recoveryCode = await panel
+    .locator('.recovery-codes li')
+    .first()
+    .innerText()
+
+  const challenge = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Two-factor authentication' }),
+  })
+
+  await logOut(page)
+  await logIn(page, email, password)
+  await challenge.getByLabel('Code').fill('not-a-code')
+  await challenge.getByRole('button', { name: 'Authenticate' }).click()
+  await expect(challenge.locator('.form-errors')).toBeVisible()
+  await expect(page.getByText(/Signed in as/)).not.toBeVisible()
+  await challenge.getByLabel('Code').fill(await totpCode(secret))
+  await challenge.getByRole('button', { name: 'Authenticate' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+
+  await logOut(page)
+  await logIn(page, email, password)
+  await challenge.getByLabel('Code').fill(recoveryCode)
+  await challenge.getByRole('button', { name: 'Authenticate' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+})
+
+test('resets a forgotten password from the emailed link', async ({ page }) => {
+  const oldPassword = crypto.randomUUID()
+  const newPassword = crypto.randomUUID()
+  const email = await signUp(page, oldPassword)
+  await logOut(page)
+
+  const forgotForm = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Forgot password' }),
+  })
+  await forgotForm.getByLabel('Email').fill(email)
+  await forgotForm.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(forgotForm.getByRole('status')).toBeVisible()
+
+  const link = await latestResetLinkFor(email)
+  await page.goto(link)
+  await page.getByLabel('New password').fill(newPassword)
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText('Password changed.')).toBeVisible()
+
+  // The link works only once.
+  await page.goto(link)
+  await page.getByLabel('New password').fill(newPassword)
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await expect(page.locator('.form-errors')).toBeVisible()
+
+  await page.goto('/')
+  await logIn(page, email, oldPassword)
+  await expect(page.locator('.form-errors').first()).toBeVisible()
+  await logIn(page, email, newPassword)
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
 })

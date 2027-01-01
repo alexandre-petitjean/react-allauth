@@ -64,6 +64,10 @@ Regular user accounts are created through the headless signup flow
 and login-by-code is enabled, so verification/login emails land in Mailpit
 (http://localhost:8025).
 
+`user@example.com` / `playground-e2e-pass` is also seeded, with a verified
+email. The e2e suite shares it, so do not change its password or enable 2FA on
+it: sign up another account for that.
+
 ### Enabled features
 
 - Login methods: **email**
