@@ -30,7 +30,7 @@ export interface UseSocialAuthResult {
     process?: AuthProcess,
   ): Promise<AuthFlowResponse>
   /** Complete a pending provider signup. */
-  providerSignup(data: SignupData): Promise<AuthFlowResponse>
+  providerSignup<T extends SignupData>(data: T): Promise<AuthFlowResponse>
   /** Disconnect a connected provider account. */
   disconnect(account: ProviderAccount): Promise<void>
 }

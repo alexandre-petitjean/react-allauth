@@ -68,6 +68,8 @@ function Account() {
 - `login`/`signup`/`logout`/`reauthenticate` are flow methods: they return the
   allauth envelope without throwing on API error statuses — read
   `response.errors` for form feedback (see [Error handling](../guide/errors)).
+- `signup` sends extra keys as is, for a backend with a custom
+  `ACCOUNT_SIGNUP_FORM_CLASS`.
 - A successful call updates the shared session automatically; every other hook
   re-renders with the new state.
 - `status === 'reauthentication_required'` means the session is authenticated

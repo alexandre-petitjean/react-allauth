@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useAllauthContext } from './useAllauthContext'
-import { ensureOk } from '../errors'
+import { ensureOk, isReauthenticationRequired } from '../errors'
 import type {
   AuthFlowResponse,
   ChangePasswordInput,
@@ -8,6 +8,11 @@ import type {
 } from '../types'
 
 export interface UsePasswordResult {
+  /**
+   * Change the password. Also throws a 401 when the session is over: either it
+   * had expired, or the backend logs users out after a successful change
+   * (`ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE`). Both answers are identical.
+   */
   change(input: ChangePasswordInput): Promise<void>
   requestReset(email: string): Promise<void>
   confirmReset(input: ConfirmPasswordResetInput): Promise<AuthFlowResponse>
@@ -19,9 +24,15 @@ export function usePassword(): UsePasswordResult {
 
   const change = useCallback(
     async (input: ChangePasswordInput) => {
-      ensureOk(await client.changePassword(input))
+      const response = await client.changePassword(input)
+      // The reply carries the session, which the change may have ended. A
+      // re-authentication request leaves it as is, like in other mutations.
+      if (response.meta && !isReauthenticationRequired(response)) {
+        applyResponse(response)
+      }
+      ensureOk(response)
     },
-    [client],
+    [client, applyResponse],
   )
 
   const requestReset = useCallback(

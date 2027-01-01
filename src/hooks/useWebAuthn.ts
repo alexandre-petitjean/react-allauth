@@ -22,8 +22,18 @@ export interface UseWebAuthnResult {
   rename(id: number, name: string): Promise<WebAuthnAuthenticator>
   /** Remove registered passkeys. Refresh lists via `useMFA().reload()`. */
   remove(ids: number[]): Promise<void>
-  /** Sign up passwordless: create the account, then register a passkey. */
-  signup(data: PasskeySignupData, name?: string): Promise<AuthFlowResponse>
+  /**
+   * Sign up passwordless: create the account, then register a passkey. Returns
+   * before the passkey step when the data is refused or when the email must be
+   * verified first; finish with `completeSignup` once `mfa_signup_webauthn` is
+   * the pending flow. Extra keys of `data` are sent as is.
+   */
+  signup<T extends PasskeySignupData>(
+    data: T,
+    name?: string,
+  ): Promise<AuthFlowResponse>
+  /** Register the passkey of a pending `mfa_signup_webauthn` flow. */
+  completeSignup(name?: string): Promise<AuthFlowResponse>
 }
 
 /** WebAuthn / passkey registration and authentication. */
@@ -77,9 +87,8 @@ export function useWebAuthn(): UseWebAuthnResult {
     [client],
   )
 
-  const signup = useCallback(
-    async (data: PasskeySignupData, name?: string) => {
-      applyResponse(await client.signupWebAuthn(data))
+  const completeSignup = useCallback(
+    async (name?: string) => {
       const optionsResponse = await client.getWebAuthnSignupOptions()
       const publicKey = optionsResponse.data?.creation_options?.publicKey
       if (!publicKey) throw new AllauthRequestError(optionsResponse)
@@ -90,6 +99,17 @@ export function useWebAuthn(): UseWebAuthnResult {
     [client, applyResponse],
   )
 
+  const signup = useCallback(
+    async (data: PasskeySignupData, name?: string) => {
+      const response = applyResponse(await client.signupWebAuthn(data))
+      const canRegister = response.data?.flows?.some(
+        (flow) => flow.id === 'mfa_signup_webauthn' && flow.is_pending,
+      )
+      return canRegister ? completeSignup(name) : response
+    },
+    [client, applyResponse, completeSignup],
+  )
+
   return {
     register,
     authenticate,
@@ -98,5 +118,6 @@ export function useWebAuthn(): UseWebAuthnResult {
     rename,
     remove,
     signup,
+    completeSignup,
   }
 }

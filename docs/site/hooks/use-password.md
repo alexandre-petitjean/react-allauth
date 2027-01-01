@@ -36,6 +36,11 @@ function ResetPassword({ resetKey }: { resetKey: string }) {
 - `change` and `requestReset` are mutations: they throw `AllauthRequestError`
   on failure. `requestReset` intentionally does not reveal whether the email
   exists.
+- `change` throws a 401 with `reauthenticationRequired: false` when the session
+  is over, and `useAuth` then reports it. Either it had expired, or the backend
+  logs users out after a successful change
+  (`ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE = True`): allauth answers the same in both
+  cases.
 - `confirmReset` is a flow method: it returns the envelope (the user may be
   signed in directly depending on backend settings) — read `response.errors`.
 - The reset key arrives by email at the URL configured in

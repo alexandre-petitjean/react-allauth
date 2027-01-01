@@ -1,10 +1,11 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { AllauthRequestError } from '../errors'
 import { server } from '../test/setup'
-import { v1 } from '../test/handlers'
+import { authenticatedSession, v1 } from '../test/handlers'
 import { wrapper } from '../test/utils'
+import { useAuth } from './useAuth'
 import { usePassword } from './usePassword'
 
 describe('usePassword', () => {
@@ -80,5 +81,32 @@ describe('usePassword', () => {
     )
 
     expect(response.status).toBe(200)
+  })
+
+  it.each([
+    ['ends the session when the backend did', false, 'unauthenticated'],
+    ['keeps the session on a re-authentication request', true, 'authenticated'],
+  ])('%s', async (_name, isAuthenticated, status) => {
+    server.use(
+      authenticatedSession(),
+      http.post(`${v1}/account/password/change`, () =>
+        HttpResponse.json(
+          { status: 401, data: { flows: [] }, meta: { is_authenticated: isAuthenticated } },
+          { status: 401 },
+        ),
+      ),
+    )
+    const { result } = renderHook(
+      () => ({ auth: useAuth(), password: usePassword() }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.auth.status).toBe('authenticated'))
+
+    await act(async () => {
+      await expect(
+        result.current.password.change({ current_password: 'old', new_password: 'new' }),
+      ).rejects.toMatchObject({ status: 401 })
+    })
+    expect(result.current.auth.status).toBe(status)
   })
 })

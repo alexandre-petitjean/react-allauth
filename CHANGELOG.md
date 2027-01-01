@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `useWebAuthn().completeSignup(name?)` — register the passkey once the email of a passwordless signup is verified.
+- `useMFA().trust(trust)` — answer the "trust this browser" step of a 2FA login (`MFA_TRUST_ENABLED`), which could not be completed before.
+- `AllauthRequestError` exposes `reauthenticationRequired` and `flows`, to tell a re-authentication request from an ended session.
+- Signup methods accept extra keys, for a backend with a custom signup form.
+- Types: the `verify_phone`, `password_reset_by_code` and `reauthenticate_by_code` flows, flow `recipients`, and the `password_reset` authentication method.
+
+### Fixed
+
+- `useWebAuthn().signup()` returns the validation errors, or the pending `verify_email` flow, instead of throwing an unrelated 409.
+- `usePassword().change()` refreshes the session, so `useAuth` reports a logout done by the backend (`ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE`).
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

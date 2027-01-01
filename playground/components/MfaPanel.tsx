@@ -24,7 +24,7 @@ export function MfaPanel() {
     try {
       await action()
     } catch (caught) {
-      if (caught instanceof AllauthRequestError && caught.status === 401) {
+      if (caught instanceof AllauthRequestError && caught.reauthenticationRequired) {
         setNeedsPassword(true)
       } else {
         setErrors(errorsFrom(caught))
