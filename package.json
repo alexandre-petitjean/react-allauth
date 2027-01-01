@@ -1,7 +1,7 @@
 {
   "name": "react-allauth",
   "private": false,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "license": "MIT",
   "author": "Alexandre Petitjean",
