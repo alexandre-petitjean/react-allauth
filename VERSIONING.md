@@ -7,10 +7,11 @@
 The library is in its `0.x` phase: the public API is still being shaped and is
 **not yet stable**. While in `0.x`:
 
-- **Breaking changes may land in any `0.x.y` release** and are always documented
-  in the [CHANGELOG](./CHANGELOG.md).
-- New features and fixes are released as patch bumps (`0.1.0` → `0.1.1`).
-- Pin a version (or use `~0.1.0`) if you need stability between installs.
+- New features and breaking changes are released as minor bumps (`0.4.0` →
+  `0.5.0`). Breaking changes are always documented in the
+  [CHANGELOG](./CHANGELOG.md).
+- Fixes alone are released as patch bumps (`0.5.0` → `0.5.1`).
+- The default `^0.5.0` range therefore receives fixes only.
 
 This trade-off is intentional: the cost of locking in the API before it has been
 proven against real-world usage is higher than the cost of the `0.x` signal.
