@@ -70,10 +70,11 @@ export function App() {
 
 | Hook            | What it does                                            |
 | --------------- | ------------------------------------------------------ |
-| `useAuth`       | Session state, login / signup / logout / reauth, login by code |
+| `useAuth`       | Session state, login / signup / logout / reauth, by password or code |
 | `useConfig`     | Fetch the one-shot allauth configuration               |
 | `usePassword`   | Change password and the reset-by-key flow              |
 | `useEmails`     | Manage email addresses and verification                |
+| `usePhone`      | Manage the phone number and its verification           |
 | `useMFA`        | TOTP, recovery codes and completing 2FA login          |
 | `useWebAuthn`   | Passkey signup, login, registration and management     |
 | `useSocialAuth` | Provider redirect / token login and connected accounts |

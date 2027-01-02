@@ -2,16 +2,17 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '../test/setup'
-import { v1 } from '../test/handlers'
+import { authenticatedSession, v1 } from '../test/handlers'
 import { wrapper } from '../test/utils'
+import type { AuthStatus } from '../types'
 import { useAuth } from './useAuth'
 
 const CREDENTIALS = { email: 'alice@example.com', password: 'secret' }
 
-/** Render `useAuth` and wait for the initial (anonymous) session to settle. */
-async function renderAuth() {
+/** Render `useAuth` and wait for the initial session, anonymous by default. */
+async function renderAuth(status: AuthStatus = 'unauthenticated') {
   const { result } = renderHook(() => useAuth(), { wrapper })
-  await waitFor(() => expect(result.current.status).toBe('unauthenticated'))
+  await waitFor(() => expect(result.current.status).toBe(status))
   return result
 }
 
@@ -223,6 +224,82 @@ describe('useAuth', () => {
       status: 429,
     })
     expect(result.current.flow?.current?.id).toBe('login_by_code')
+    expect(result.current.status).toBe('unauthenticated')
+  })
+
+  it('sends a login code by SMS', async () => {
+    let requested: unknown
+    server.use(
+      http.post(`${v1}/auth/code/request`, async ({ request }) => {
+        requested = await request.json()
+        return HttpResponse.json(
+          { status: 401, data: { flows: [] }, meta: { is_authenticated: false } },
+          { status: 401 },
+        )
+      }),
+    )
+    const result = await renderAuth()
+
+    await act(() => result.current.requestLoginCode({ phone: '+33612345678' }))
+
+    expect(requested).toEqual({ phone: '+33612345678' })
+  })
+
+  it('re-authenticates by code without losing the session in between', async () => {
+    const received: unknown[] = []
+    server.use(
+      authenticatedSession(),
+      http.post(`${v1}/auth/reauthenticate/code/request`, async ({ request }) => {
+        received.push(await request.json())
+        return HttpResponse.json({ status: 200 })
+      }),
+      http.post(`${v1}/auth/reauthenticate/code/resend`, () =>
+        HttpResponse.json({ status: 409 }, { status: 409 }),
+      ),
+      http.post(`${v1}/auth/reauthenticate/code/confirm`, async ({ request }) => {
+        received.push(await request.json())
+        return HttpResponse.json({
+          status: 200,
+          data: { user: { id: 1, display: 'Alice' } },
+          meta: { is_authenticated: true },
+        })
+      }),
+    )
+    const result = await renderAuth('authenticated')
+
+    await act(() => result.current.requestReauthenticationCode('alice@example.com'))
+    expect(result.current.status).toBe('authenticated')
+    await expect(result.current.resendReauthenticationCode()).rejects.toMatchObject({
+      status: 409,
+    })
+
+    const response = await act(() =>
+      result.current.confirmReauthenticationCode('ABCD-1234'),
+    )
+    expect(response.status).toBe(200)
+    expect(received).toEqual([{ email: 'alice@example.com' }, { code: 'ABCD-1234' }])
+    expect(result.current.status).toBe('authenticated')
+  })
+
+  it('refreshes the session, and keeps it when the server is unreachable', async () => {
+    server.use(authenticatedSession())
+    const result = await renderAuth('authenticated')
+
+    server.use(http.get(`${v1}/auth/session`, () => HttpResponse.error()))
+    await expect(result.current.refresh()).rejects.toMatchObject({
+      name: 'AllauthTransportError',
+    })
+    expect(result.current.status).toBe('authenticated')
+
+    server.use(
+      http.get(`${v1}/auth/session`, () =>
+        HttpResponse.json(
+          { status: 401, data: { flows: [] }, meta: { is_authenticated: false } },
+          { status: 401 },
+        ),
+      ),
+    )
+    await act(() => result.current.refresh())
     expect(result.current.status).toBe('unauthenticated')
   })
 })

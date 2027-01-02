@@ -10,12 +10,23 @@ import type {
 } from '../types'
 
 export interface UseWebAuthnResult {
-  /** Register a new passkey on the authenticated account. */
-  register(name?: string): Promise<WebAuthnAuthenticator>
+  /**
+   * Register a new passkey on the authenticated account. `passwordless` asks for
+   * one that can log in on its own; without it, it may only serve as a second
+   * factor.
+   */
+  register(
+    name?: string,
+    options?: { passwordless?: boolean },
+  ): Promise<WebAuthnAuthenticator>
   /** Complete an MFA step using a passkey. */
   authenticate(): Promise<AuthFlowResponse>
-  /** Log in using a passkey. */
-  login(): Promise<AuthFlowResponse>
+  /**
+   * Log in using a passkey. With `autofill`, no prompt opens: the browser
+   * suggests passkeys in the field marked `autocomplete="username webauthn"`,
+   * and the promise settles once one is picked.
+   */
+  login(options?: { autofill?: boolean }): Promise<AuthFlowResponse>
   /** Re-authenticate using a passkey. */
   reauthenticate(): Promise<AuthFlowResponse>
   /** Rename a registered passkey. */
@@ -41,8 +52,10 @@ export function useWebAuthn(): UseWebAuthnResult {
   const { client, applyResponse } = useAllauthContext()
 
   const register = useCallback(
-    async (name?: string) => {
-      const optionsResponse = await client.getWebAuthnCreationOptions()
+    async (name?: string, options?: { passwordless?: boolean }) => {
+      const optionsResponse = await client.getWebAuthnCreationOptions(
+        options?.passwordless,
+      )
       const publicKey = optionsResponse.data?.creation_options?.publicKey
       if (!publicKey) throw new AllauthRequestError(optionsResponse)
 
@@ -53,12 +66,15 @@ export function useWebAuthn(): UseWebAuthnResult {
   )
 
   const runCeremony = useCallback(
-    async (flow: WebAuthnFlow) => {
+    async (flow: WebAuthnFlow, autofill = false) => {
       const optionsResponse = await client.getWebAuthnRequestOptions(flow)
       const publicKey = optionsResponse.data?.request_options?.publicKey
       if (!publicKey) throw new AllauthRequestError(optionsResponse)
 
-      const credential = await startAuthentication({ optionsJSON: publicKey })
+      const credential = await startAuthentication({
+        optionsJSON: publicKey,
+        useBrowserAutofill: autofill,
+      })
       return applyResponse(await client.postWebAuthnCredential(flow, credential))
     },
     [client, applyResponse],
@@ -68,7 +84,10 @@ export function useWebAuthn(): UseWebAuthnResult {
     () => runCeremony('authenticate'),
     [runCeremony],
   )
-  const login = useCallback(() => runCeremony('login'), [runCeremony])
+  const login = useCallback(
+    (options?: { autofill?: boolean }) => runCeremony('login', options?.autofill),
+    [runCeremony],
+  )
   const reauthenticate = useCallback(
     () => runCeremony('reauthenticate'),
     [runCeremony],

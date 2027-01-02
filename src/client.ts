@@ -12,17 +12,23 @@ import type {
   AuthFlowResponse,
   AuthProcess,
   ChangePasswordInput,
+  CodeRecipient,
   Config,
   ConfirmPasswordResetInput,
   EmailAddress,
+  EmailVerificationInfo,
   LoginCredentials,
   PasskeySignupData,
+  PendingProviderSignup,
+  PhoneNumber,
   ProviderAccount,
+  ProviderSignupData,
   ProviderToken,
   ReauthenticateData,
   SensitiveRecoveryCodesAuthenticator,
   SignupData,
   TOTPAuthenticator,
+  User,
   UserSession,
   WebAuthnAuthenticator,
   WebAuthnFlow,
@@ -106,8 +112,9 @@ export class AllauthClient {
     method: string,
     path: string,
     body?: unknown,
+    extraHeaders?: Record<string, string>,
   ): Promise<AllauthResponse<TData>> {
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { ...extraHeaders }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (method !== 'GET') {
       const csrfToken = this.readCsrfToken()
@@ -173,8 +180,8 @@ export class AllauthClient {
     return this.request('POST', '/auth/reauthenticate', data)
   }
 
-  requestLoginCode(email: string): Promise<AuthFlowResponse> {
-    return this.request('POST', '/auth/code/request', { email })
+  requestLoginCode(recipient: CodeRecipient): Promise<AuthFlowResponse> {
+    return this.request('POST', '/auth/code/request', recipient)
   }
 
   confirmLoginCode(code: string): Promise<AuthFlowResponse> {
@@ -183,6 +190,18 @@ export class AllauthClient {
 
   resendLoginCode(): Promise<AllauthResponse> {
     return this.request('POST', '/auth/code/resend')
+  }
+
+  requestReauthenticationCode(recipient: CodeRecipient): Promise<AllauthResponse> {
+    return this.request('POST', '/auth/reauthenticate/code/request', recipient)
+  }
+
+  confirmReauthenticationCode(code: string): Promise<AuthFlowResponse> {
+    return this.request('POST', '/auth/reauthenticate/code/confirm', { code })
+  }
+
+  resendReauthenticationCode(): Promise<AllauthResponse> {
+    return this.request('POST', '/auth/reauthenticate/code/resend')
   }
 
   getConfig(): Promise<AllauthResponse<Config>> {
@@ -203,8 +222,15 @@ export class AllauthClient {
     return this.request('POST', '/account/password/change', input)
   }
 
-  requestPasswordReset(email: string): Promise<AllauthResponse> {
+  requestPasswordReset(email: string): Promise<AuthFlowResponse> {
     return this.request('POST', '/auth/password/request', { email })
+  }
+
+  // Keys travel in a header, so they stay out of the server's access logs.
+  getPasswordResetInfo(key: string): Promise<AllauthResponse<{ user: User }>> {
+    return this.request<{ user: User }>('GET', '/auth/password/reset', undefined, {
+      'X-Password-Reset-Key': key,
+    })
   }
 
   resetPassword(input: ConfirmPasswordResetInput): Promise<AuthFlowResponse> {
@@ -234,12 +260,36 @@ export class AllauthClient {
     return this.request('PUT', '/account/email', { email })
   }
 
+  getEmailVerificationInfo(
+    key: string,
+  ): Promise<AllauthResponse<Omit<EmailVerificationInfo, 'is_authenticating'>>> {
+    return this.request('GET', '/auth/email/verify', undefined, {
+      'X-Email-Verification-Key': key,
+    })
+  }
+
   verifyEmail(key: string): Promise<AuthFlowResponse> {
     return this.request('POST', '/auth/email/verify', { key })
   }
 
   resendVerificationEmail(): Promise<AllauthResponse> {
     return this.request('POST', '/auth/email/verify/resend')
+  }
+
+  getPhones(): Promise<AllauthResponse<PhoneNumber[]>> {
+    return this.request<PhoneNumber[]>('GET', '/account/phone')
+  }
+
+  changePhone(phone: string): Promise<AllauthResponse<PhoneNumber[]>> {
+    return this.request<PhoneNumber[]>('POST', '/account/phone', { phone })
+  }
+
+  verifyPhone(code: string): Promise<AuthFlowResponse> {
+    return this.request('POST', '/auth/phone/verify', { code })
+  }
+
+  resendPhoneCode(): Promise<AllauthResponse> {
+    return this.request('POST', '/auth/phone/verify/resend')
   }
 
   getAuthenticators(): Promise<AllauthResponse<Authenticator[]>> {
@@ -317,7 +367,11 @@ export class AllauthClient {
     })
   }
 
-  providerSignup(data: SignupData): Promise<AuthFlowResponse> {
+  getPendingProviderSignup(): Promise<AllauthResponse<PendingProviderSignup>> {
+    return this.request<PendingProviderSignup>('GET', '/auth/provider/signup')
+  }
+
+  providerSignup(data: ProviderSignupData): Promise<AuthFlowResponse> {
     return this.request('POST', '/auth/provider/signup', data)
   }
 
@@ -358,10 +412,12 @@ export class AllauthClient {
     form.remove()
   }
 
-  getWebAuthnCreationOptions(): Promise<AllauthResponse<WebAuthnCreationOptions>> {
+  getWebAuthnCreationOptions(
+    passwordless = false,
+  ): Promise<AllauthResponse<WebAuthnCreationOptions>> {
     return this.request<WebAuthnCreationOptions>(
       'GET',
-      '/account/authenticators/webauthn',
+      `/account/authenticators/webauthn${passwordless ? '?passwordless' : ''}`,
     )
   }
 

@@ -9,6 +9,14 @@ import { totpCode } from './helpers/totp'
 const SEEDED_EMAIL = 'user@example.com'
 const SEEDED_PASSWORD = 'playground-e2e-pass'
 
+/**
+ * Emails are made of hexadecimal digits: a password of the same digits would
+ * sometimes be refused as too similar to the username.
+ */
+function randomPassword(): string {
+  return Buffer.from(crypto.randomUUID()).toString('base64url')
+}
+
 async function logIn(page: Page, email: string, password: string) {
   const form = page.locator('form', {
     has: page.getByRole('heading', { name: 'Log in', exact: true }),
@@ -151,7 +159,7 @@ test('enables 2FA, then logs in with a TOTP code and a recovery code', async ({
 }) => {
   // totpCode may wait for the next 30 s period, twice.
   test.setTimeout(60_000)
-  const password = crypto.randomUUID()
+  const password = randomPassword()
   const email = await signUp(page, password)
 
   const panel = page.locator('section', {
@@ -197,8 +205,8 @@ test('enables 2FA, then logs in with a TOTP code and a recovery code', async ({
 })
 
 test('resets a forgotten password from the emailed link', async ({ page }) => {
-  const oldPassword = crypto.randomUUID()
-  const newPassword = crypto.randomUUID()
+  const oldPassword = randomPassword()
+  const newPassword = randomPassword()
   const email = await signUp(page, oldPassword)
   await logOut(page)
 
@@ -257,5 +265,55 @@ test('signs up with a passkey once the email is verified', async ({ page }) => {
   await verifyForm.getByRole('button', { name: 'Verify' }).click()
 
   await form.getByRole('button', { name: 'Create passkey' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+})
+
+test('signs up through a provider, confirms by code, then sets a password', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  const email = `e2e-${crypto.randomUUID()}@example.com`
+  await page.goto('/')
+
+  // The dummy provider stands in for Google or Keycloak. Without an email from
+  // it, allauth asks the user for one before creating the account.
+  await page.getByRole('button', { name: 'Continue with Dummy' }).click()
+  await page.getByLabel('Account ID').fill(String(Date.now()))
+  await page.getByRole('button', { name: 'Login' }).click()
+
+  const signupForm = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Finish signing up with Dummy' }),
+  })
+  await signupForm.getByLabel('Email').fill(email)
+  await signupForm.getByRole('button', { name: 'Create account' }).click()
+  const verifyForm = page.locator('form', {
+    has: page.getByRole('heading', { name: 'Verify your email' }),
+  })
+  await verifyForm.getByLabel('Code').fill(await latestCodeFor(email))
+  await verifyForm.getByRole('button', { name: 'Verify' }).click()
+  await expect(page.getByText(/Signed in as/)).toBeVisible()
+
+  // This account has no password to confirm its identity with.
+  const mfa = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Two-factor authentication' }),
+  }).last()
+  await mfa.getByRole('button', { name: 'Set up' }).click()
+  const secret = await mfa.getByTestId('totp-secret').innerText()
+  await mfa.getByLabel('Code').fill(await totpCode(secret))
+  await mfa.getByRole('button', { name: 'Activate' }).click()
+  const before = await messageCountFor(email)
+  await mfa.getByRole('button', { name: 'Email me a code' }).click()
+  await expect.poll(() => messageCountFor(email)).toBeGreaterThan(before)
+  await expect(mfa.getByLabel('Password')).not.toBeVisible()
+  await mfa.getByLabel('Emailed code').fill(await latestCodeFor(email))
+  await mfa.getByRole('button', { name: 'Confirm' }).click()
+
+  const password = randomPassword()
+  await page.getByLabel('New password').fill(password)
+  await page.getByRole('button', { name: 'Save password' }).click()
+  await expect(page.getByText('Password saved.')).toBeVisible()
+
+  await logOut(page)
+  await logIn(page, email, password)
   await expect(page.getByText(/Signed in as/)).toBeVisible()
 })

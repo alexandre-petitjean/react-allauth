@@ -10,6 +10,8 @@ export interface AllauthContextValue {
   session: AuthFlowResponse | null
   /** Error from the initial session check, or `null`. */
   sessionError: Error | null
+  /** Fetch the session again and share it with every hook. */
+  refreshSession: () => Promise<AuthFlowResponse>
   /**
    * Feed an auth-flow response back into shared state. Responses that carry
    * session state (200/401/410) refresh the session; others are passed through

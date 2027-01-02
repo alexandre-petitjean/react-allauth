@@ -1,13 +1,14 @@
 import { useCallback } from 'react'
 import { useAllauthContext } from './useAllauthContext'
 import { useResource } from './useResource'
-import { ensureOk } from '../errors'
+import { ensureData, ensureOk } from '../errors'
 import type {
   AuthFlowResponse,
   AuthProcess,
+  PendingProviderSignup,
   ProviderAccount,
+  ProviderSignupData,
   ProviderToken,
-  SignupData,
 } from '../types'
 
 export interface UseSocialAuthResult {
@@ -29,8 +30,13 @@ export interface UseSocialAuthResult {
     token: ProviderToken,
     process?: AuthProcess,
   ): Promise<AuthFlowResponse>
-  /** Complete a pending provider signup. */
-  providerSignup<T extends SignupData>(data: T): Promise<AuthFlowResponse>
+  /**
+   * Read the identity of a pending `provider_signup` flow, to prefill the form.
+   * Throws a 409 when none is pending.
+   */
+  getPendingSignup(): Promise<PendingProviderSignup>
+  /** Complete a pending provider signup. Extra keys of `data` are sent as is. */
+  providerSignup<T extends ProviderSignupData>(data: T): Promise<AuthFlowResponse>
   /** Disconnect a connected provider account. */
   disconnect(account: ProviderAccount): Promise<void>
 }
@@ -60,12 +66,24 @@ export function useSocialAuth(): UseSocialAuthResult {
       providerId: string,
       token: ProviderToken,
       process: AuthProcess = 'login',
-    ) => applyResponse(await client.providerToken(providerId, token, process)),
-    [client, applyResponse],
+    ) => {
+      const response = applyResponse(
+        await client.providerToken(providerId, token, process),
+      )
+      if (isAuthenticated && response.status === 200) await reload()
+      return response
+    },
+    [client, applyResponse, isAuthenticated, reload],
+  )
+
+  const getPendingSignup = useCallback(
+    async () => ensureData(await client.getPendingProviderSignup()),
+    [client],
   )
 
   const providerSignup = useCallback(
-    async (data: SignupData) => applyResponse(await client.providerSignup(data)),
+    async (data: ProviderSignupData) =>
+      applyResponse(await client.providerSignup(data)),
     [client, applyResponse],
   )
 
@@ -87,6 +105,7 @@ export function useSocialAuth(): UseSocialAuthResult {
     reload,
     redirectToProvider,
     authenticateByToken,
+    getPendingSignup,
     providerSignup,
     disconnect,
   }

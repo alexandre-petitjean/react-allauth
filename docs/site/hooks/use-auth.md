@@ -19,12 +19,20 @@ interface UseAuthResult {
   signup(data: SignupData): Promise<AuthFlowResponse>
   logout(): Promise<AuthFlowResponse>
   reauthenticate(data: ReauthenticateData): Promise<AuthFlowResponse>
-  /** Email a one-time login code; opens the login_by_code flow. */
-  requestLoginCode(email: string): Promise<AuthFlowResponse>
+  /** Fetch the session again. Rejects on a network failure, keeping the known session. */
+  refresh(): Promise<AuthFlowResponse>
+  /** Send a one-time login code by email, or by SMS with { phone }; opens the login_by_code flow. */
+  requestLoginCode(recipient: string | CodeRecipient): Promise<AuthFlowResponse>
   /** Complete the login_by_code flow with the emailed code. */
   confirmLoginCode(code: string): Promise<AuthFlowResponse>
   /** Resend the pending login code. Throws when none is pending or rate limited. */
   resendLoginCode(): Promise<void>
+  /** Send a code to confirm the identity of the signed-in user. */
+  requestReauthenticationCode(recipient: string | CodeRecipient): Promise<void>
+  /** Re-authenticate with that code. */
+  confirmReauthenticationCode(code: string): Promise<AuthFlowResponse>
+  /** Resend that code. Throws when none is pending or rate limited. */
+  resendReauthenticationCode(): Promise<void>
 }
 ```
 
@@ -41,6 +49,23 @@ await requestLoginCode('me@example.com')
 const response = await confirmLoginCode(code)
 if (response.errors?.length) {
   // wrong or expired code
+}
+```
+
+## Confirm the identity by code
+
+A sensitive action answers 401 until the user confirms their identity again. An
+account created with Google or Keycloak has no password for that: send it a code.
+The flow lists the verified addresses and number of the account.
+
+```tsx
+try {
+  await activateTOTP(code)
+} catch (error) {
+  if (!(error instanceof AllauthRequestError) || !error.reauthenticationRequired) throw error
+  const byCode = error.flows.find((flow) => flow.id === 'reauthenticate_by_code')
+  if (byCode?.recipients) await requestReauthenticationCode(byCode.recipients[0])
+  // ask for the code -> confirmReauthenticationCode(code), then retry the action
 }
 ```
 
@@ -74,4 +99,7 @@ function Account() {
   re-renders with the new state.
 - `status === 'reauthentication_required'` means the session is authenticated
   but a sensitive action needs a fresh proof: call `reauthenticate` (password),
-  `useMFA().reauthenticate` (code) or `useWebAuthn().reauthenticate` (passkey).
+  `confirmReauthenticationCode` (emailed code), `useMFA().reauthenticate` (2FA
+  code) or `useWebAuthn().reauthenticate` (passkey).
+- Call `refresh` when something outside these hooks changed the session, e.g.
+  your own API answered 401 or deleted the account.

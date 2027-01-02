@@ -9,6 +9,8 @@ else.
 interface UsePasswordResult {
   change(input: ChangePasswordInput): Promise<void>
   requestReset(email: string): Promise<void>
+  /** Check a reset key or code and return its user. Throws when wrong or expired. */
+  checkResetKey(key: string): Promise<User>
   confirmReset(input: ConfirmPasswordResetInput): Promise<AuthFlowResponse>
 }
 ```
@@ -29,6 +31,27 @@ function ResetPassword({ resetKey }: { resetKey: string }) {
   }
   // ...
 }
+```
+
+## First password of a provider account
+
+An account created with Google, Apple or Keycloak has no password
+(`user.has_usable_password` is `false`). Leave `current_password` out to set one:
+
+```tsx
+await change({ new_password: password })
+```
+
+## Reset by code
+
+With `ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True`, `requestReset` opens the
+`password_reset_by_code` flow. The code is then the key:
+
+```tsx
+await requestReset(email)
+// flow.current.id === 'password_reset_by_code': show the code form
+await checkResetKey(code) // optional, before asking for the new password
+await confirmReset({ key: code, password })
 ```
 
 ## Notes

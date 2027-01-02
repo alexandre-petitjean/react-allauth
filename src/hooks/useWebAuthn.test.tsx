@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { server } from '../test/setup'
 import { v1 } from '../test/handlers'
 import { wrapper } from '../test/utils'
+import { startAuthentication } from '@simplewebauthn/browser'
 import { useWebAuthn } from './useWebAuthn'
 
 const fakeCredential = {
@@ -288,5 +289,46 @@ describe('useWebAuthn', () => {
 
     const last = await act(() => result.current.completeSignup('My passkey'))
     expect(last.meta?.is_authenticated).toBe(true)
+  })
+
+  it('asks for a passwordless passkey', async () => {
+    let asked: boolean | undefined
+    server.use(
+      http.get(`${v1}/account/authenticators/webauthn`, ({ request }) => {
+        asked = new URL(request.url).searchParams.has('passwordless')
+        return HttpResponse.json({ status: 200, data: { creation_options: { publicKey } } })
+      }),
+      http.post(`${v1}/account/authenticators/webauthn`, () =>
+        HttpResponse.json({
+          status: 200,
+          data: { type: 'webauthn', id: 1, name: 'Key', created_at: 1, last_used_at: null },
+        }),
+      ),
+    )
+    const { result } = renderHook(() => useWebAuthn(), { wrapper })
+
+    await act(() => result.current.register('Key', { passwordless: true }))
+    expect(asked).toBe(true)
+    await act(() => result.current.register('Key'))
+    expect(asked).toBe(false)
+  })
+
+  it('logs in from the browser autofill', async () => {
+    server.use(
+      http.get(`${v1}/auth/webauthn/login`, () =>
+        HttpResponse.json({ status: 200, data: { request_options: { publicKey } } }),
+      ),
+      http.post(`${v1}/auth/webauthn/login`, () =>
+        HttpResponse.json({ status: 200, meta: { is_authenticated: true }, data: {} }),
+      ),
+    )
+    const { result } = renderHook(() => useWebAuthn(), { wrapper })
+
+    await act(() => result.current.login({ autofill: true }))
+
+    expect(startAuthentication).toHaveBeenLastCalledWith({
+      optionsJSON: publicKey,
+      useBrowserAutofill: true,
+    })
   })
 })

@@ -29,6 +29,8 @@ export interface ResponseMeta {
   secret?: string
   /** TOTP provisioning URI, present alongside `secret` during setup. */
   totp_url?: string
+  /** On an email key lookup: verifying it continues a pending login or signup. */
+  is_authenticating?: boolean
 }
 
 /** A single validation or business error returned by the API. */
@@ -57,6 +59,7 @@ export interface AuthenticationMethod {
   at: number
   email?: string
   username?: string
+  phone?: string
   provider?: string
   reauthenticated?: boolean
 }
@@ -100,13 +103,20 @@ export interface Flow {
   id: FlowId
   /** Provider ids, for `provider_redirect` / `provider_token`. */
   providers?: string[]
+  /** Provider of the identity waiting for an account, for `provider_signup`. */
+  provider?: ProviderConfig
   /** Authenticator types, for `mfa_authenticate`. */
   types?: AuthenticatorType[]
   /** Verified destinations of a code, for `reauthenticate_by_code`. */
-  recipients?: { email?: string; phone?: string }[]
+  recipients?: CodeRecipient[]
   /** True when this flow is the next required step. */
   is_pending?: boolean
 }
+
+/** Where a one-time code is sent: an email address or a phone number. */
+export type CodeRecipient =
+  | { email: string; phone?: undefined }
+  | { phone: string; email?: undefined }
 
 /** High-level authentication status derived from the envelope. */
 export type AuthStatus =
@@ -133,28 +143,38 @@ export interface FlowState {
 export interface LoginCredentials {
   email?: string
   username?: string
+  /** Number in E.164 format, e.g. `+33612345678`. */
+  phone?: string
   password: string
 }
 
+/** Which keys are required depends on `ACCOUNT_SIGNUP_FIELDS` on the backend. */
 export interface SignupData {
-  email: string
+  email?: string
   username?: string
-  password: string
+  phone?: string
+  /** Left out when users sign in by code or through a provider. */
+  password?: string
 }
 
 /** Signup data for the passwordless (passkey) flow. */
 export type PasskeySignupData = Omit<SignupData, 'password'>
+
+/** Signup data completing a provider login; the provider replaces the password. */
+export type ProviderSignupData = Omit<SignupData, 'password'>
 
 export interface ReauthenticateData {
   password: string
 }
 
 export interface ChangePasswordInput {
-  current_password: string
+  /** Left out to set a first password, e.g. on an account created with Google. */
+  current_password?: string
   new_password: string
 }
 
 export interface ConfirmPasswordResetInput {
+  /** Key of the emailed link, or the emailed code. */
   key: string
   password: string
 }
@@ -199,6 +219,8 @@ export interface ProviderConfig {
   name: string
   flows: FlowId[]
   client_id?: string
+  /** Server of an OpenID Connect provider, e.g. a Keycloak realm. */
+  openid_configuration_url?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +231,23 @@ export interface EmailAddress {
   email: string
   verified: boolean
   primary: boolean
+}
+
+/** What an email verification key stands for, read before it is used. */
+export interface EmailVerificationInfo {
+  email: string
+  user: User
+  /** Whether verifying also continues a pending login or signup. */
+  is_authenticating: boolean
+}
+
+// ---------------------------------------------------------------------------
+// Phone number
+// ---------------------------------------------------------------------------
+
+export interface PhoneNumber {
+  phone: string
+  verified: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -237,6 +276,8 @@ export interface WebAuthnAuthenticator extends BaseAuthenticator {
   type: 'webauthn'
   id: number
   name: string
+  /** Whether the passkey can log in on its own; absent when unknown. */
+  is_passwordless?: boolean
 }
 
 /** WebAuthn ceremonies that complete an authentication flow. */
@@ -267,6 +308,14 @@ export interface ProviderAccount {
   uid: string
   display: string
   provider: ProviderConfig
+}
+
+/** Identity received from a provider, waiting for its account to be created. */
+export interface PendingProviderSignup {
+  /** Without an id: the account does not exist yet. */
+  user: Omit<User, 'id'>
+  account: ProviderAccount
+  email: EmailAddress[]
 }
 
 // ---------------------------------------------------------------------------

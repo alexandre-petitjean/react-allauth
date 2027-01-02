@@ -8,12 +8,12 @@ and re-authentication. Browser ceremonies are handled through
 
 ```ts
 interface UseWebAuthnResult {
-  /** Register a new passkey on the authenticated account. */
-  register(name?: string): Promise<WebAuthnAuthenticator>
+  /** Register a new passkey; `passwordless` asks for one that can log in on its own. */
+  register(name?: string, options?: { passwordless?: boolean }): Promise<WebAuthnAuthenticator>
   /** Complete an MFA step using a passkey. */
   authenticate(): Promise<AuthFlowResponse>
-  /** Log in using a passkey. */
-  login(): Promise<AuthFlowResponse>
+  /** Log in using a passkey, or from the browser's suggestions with `autofill`. */
+  login(options?: { autofill?: boolean }): Promise<AuthFlowResponse>
   /** Re-authenticate using a passkey. */
   reauthenticate(): Promise<AuthFlowResponse>
   /** Rename a registered passkey. */
@@ -46,6 +46,19 @@ passkey:
 if (flow?.current?.id === 'mfa_signup_webauthn') {
   await completeSignup('My passkey')
 }
+```
+
+## Passkeys in the login field
+
+With `autofill`, no prompt opens: the browser suggests the passkeys in a field
+marked `autocomplete="username webauthn"`. Start it once, when the form appears:
+
+```tsx
+useEffect(() => {
+  login({ autofill: true }).catch(() => {
+    // no passkey picked, or not supported: the form still works
+  })
+}, [login])
 ```
 
 ## Example

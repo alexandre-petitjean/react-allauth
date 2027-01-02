@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { server } from '../test/setup'
 import { authenticatedSession, v1 } from '../test/handlers'
 import { wrapper } from '../test/utils'
+import { useAuth } from './useAuth'
 import { useSocialAuth } from './useSocialAuth'
 
 const providersPath = `${v1}/account/providers`
@@ -134,5 +135,69 @@ describe('useSocialAuth', () => {
       result.current.disconnect(result.current.connections[0]!),
     ).rejects.toMatchObject({ name: 'AllauthRequestError' })
     expect(result.current.connections).toHaveLength(1)
+  })
+
+  it('reads the pending signup, then completes it without a password', async () => {
+    let received: unknown
+    const pending = {
+      user: { display: 'Alice' },
+      account: connection('a', 'keycloak'),
+      email: [{ email: 'a@example.com', verified: true, primary: true }],
+    }
+    server.use(
+      http.get(`${v1}/auth/provider/signup`, () =>
+        HttpResponse.json({ status: 200, data: pending }),
+      ),
+      http.post(`${v1}/auth/provider/signup`, async ({ request }) => {
+        received = await request.json()
+        return HttpResponse.json({
+          status: 200,
+          data: { user: { id: 1, display: 'Alice' } },
+          meta: { is_authenticated: true },
+        })
+      }),
+      http.get(providersPath, () => HttpResponse.json({ status: 200, data: [] })),
+    )
+    const { result } = renderHook(() => useSocialAuth(), { wrapper })
+
+    const signup = await act(() => result.current.getPendingSignup())
+    expect(signup).toEqual(pending)
+    await act(() => result.current.providerSignup({ email: signup.email[0]!.email }))
+
+    expect(received).toEqual({ email: 'a@example.com' })
+  })
+
+  it('shows an account connected by token', async () => {
+    let connections: ReturnType<typeof connection>[] = []
+    server.use(
+      authenticatedSession(),
+      http.get(providersPath, () =>
+        HttpResponse.json({ status: 200, data: connections }),
+      ),
+      http.post(`${v1}/auth/provider/token`, () => {
+        connections = [connection('a')]
+        return HttpResponse.json({
+          status: 200,
+          data: { user: { id: 1, display: 'Alice' } },
+          meta: { is_authenticated: true },
+        })
+      }),
+    )
+    // The session decides which list to load, so wait for it.
+    const { result } = renderHook(
+      () => ({ auth: useAuth(), social: useSocialAuth() }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.auth.status).toBe('authenticated'))
+
+    await act(() =>
+      result.current.social.authenticateByToken(
+        'google',
+        { client_id: 'abc', id_token: 'xyz' },
+        'connect',
+      ),
+    )
+
+    expect(result.current.social.connections).toHaveLength(1)
   })
 })

@@ -1,20 +1,31 @@
 import { useCallback } from 'react'
 import { useAllauthContext } from './useAllauthContext'
-import { ensureOk, isReauthenticationRequired } from '../errors'
+import { ensureData, ensureOk, isReauthenticationRequired } from '../errors'
 import type {
   AuthFlowResponse,
   ChangePasswordInput,
   ConfirmPasswordResetInput,
+  User,
 } from '../types'
 
 export interface UsePasswordResult {
   /**
-   * Change the password. Also throws a 401 when the session is over: either it
+   * Change the password, or set a first one when `current_password` is left out
+   * and the account has none (`user.has_usable_password`). Also throws a 401 when the session is over: either it
    * had expired, or the backend logs users out after a successful change
    * (`ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE`). Both answers are identical.
    */
   change(input: ChangePasswordInput): Promise<void>
+  /**
+   * Email a reset link, or a code when `ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED`
+   * is set; the code opens the `password_reset_by_code` flow.
+   */
   requestReset(email: string): Promise<void>
+  /**
+   * Check a reset key or code before asking for the new password, and return
+   * the user it belongs to. Throws when it is wrong or expired.
+   */
+  checkResetKey(key: string): Promise<User>
   confirmReset(input: ConfirmPasswordResetInput): Promise<AuthFlowResponse>
 }
 
@@ -37,8 +48,21 @@ export function usePassword(): UsePasswordResult {
 
   const requestReset = useCallback(
     async (email: string) => {
-      ensureOk(await client.requestPasswordReset(email))
+      const response = await client.requestPasswordReset(email)
+      // By code, the reply is the session with the pending flow: a 401 then
+      // means "code sent", not a failure.
+      if (response.status === 401 && response.data?.flows) {
+        applyResponse(response)
+        return
+      }
+      ensureOk(response)
     },
+    [client, applyResponse],
+  )
+
+  const checkResetKey = useCallback(
+    async (key: string) =>
+      ensureData(await client.getPasswordResetInfo(key)).user,
     [client],
   )
 
@@ -48,5 +72,5 @@ export function usePassword(): UsePasswordResult {
     [client, applyResponse],
   )
 
-  return { change, requestReset, confirmReset }
+  return { change, requestReset, checkResetKey, confirmReset }
 }
