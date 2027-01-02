@@ -112,4 +112,51 @@ describe('useEmails', () => {
       status: 409,
     })
   })
+
+  it('reads what a key verifies without using it', async () => {
+    server.use(
+      http.get(`${v1}/auth/email/verify`, ({ request }) => {
+        expect(request.headers.get('X-Email-Verification-Key')).toBe('the-key')
+        return HttpResponse.json({
+          status: 200,
+          data: { email: 'a@example.com', user: { id: 1, display: 'Alice' } },
+          meta: { is_authenticating: true },
+        })
+      }),
+    )
+    const { result } = renderHook(() => useEmails(), { wrapper })
+
+    await expect(result.current.checkKey('the-key')).resolves.toMatchObject({
+      email: 'a@example.com',
+      user: { display: 'Alice' },
+      is_authenticating: true,
+    })
+  })
+
+  it('reloads the list once an address of the account is verified', async () => {
+    let verified = false
+    server.use(
+      authenticatedSession(),
+      http.get(`${v1}/account/email`, () =>
+        HttpResponse.json({
+          status: 200,
+          data: [{ email: 'a@example.com', verified, primary: true }],
+        }),
+      ),
+      http.post(`${v1}/auth/email/verify`, () => {
+        verified = true
+        return HttpResponse.json({
+          status: 200,
+          data: { user: { id: 1, display: 'Alice' } },
+          meta: { is_authenticated: true },
+        })
+      }),
+    )
+    const { result } = renderHook(() => useEmails(), { wrapper })
+    await waitFor(() => expect(result.current.emails[0]?.verified).toBe(false))
+
+    await act(() => result.current.verify('the-key'))
+
+    expect(result.current.emails[0]?.verified).toBe(true)
+  })
 })

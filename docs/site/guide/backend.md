@@ -121,9 +121,61 @@ forms.
 allowing a shared `Domain` for front-end and API subdomains. `__Host-` cookies
 forbid `Domain`, so they are not suitable for that cross-subdomain setup.
 
+## Keycloak and OpenID Connect
+
+Keycloak, or any OpenID Connect server, is one more provider of allauth. Nothing
+changes in your front-end: it appears in `useConfig` and logs in with
+`redirectToProvider('keycloak', callbackUrl)`.
+
+```python
+INSTALLED_APPS += ["allauth.socialaccount.providers.openid_connect"]
+
+SOCIALACCOUNT_PROVIDERS = {
+    "openid_connect": {
+        "APPS": [
+            {
+                "provider_id": "keycloak",
+                "name": "Keycloak",
+                "client_id": "my-app",
+                "secret": env("KEYCLOAK_CLIENT_SECRET"),
+                "settings": {"server_url": "https://sso.example.com/realms/my-realm"},
+            }
+        ]
+    }
+}
+```
+
+In Keycloak, create an OpenID Connect client with client authentication and the
+standard flow, and this redirect URI:
+`https://app.example.com/accounts/oidc/keycloak/login/callback/`.
+
+- `include("allauth.urls")` under `/accounts/` must stay reachable: the provider
+  comes back there, even with `HEADLESS_ONLY = True`.
+- Both the browser and Django must reach `server_url`.
+- Logging out of your app does not log out of Keycloak.
+
+## Code outside React
+
+A router loader or an API client can use `AllauthClient` directly, with the same
+CSRF handling:
+
+```ts
+import { AllauthClient } from 'react-allauth'
+
+const allauth = new AllauthClient({ baseUrl: '' })
+const session = await allauth.getSession()
+```
+
+It does not update the hooks: call `useAuth().refresh()` after changing the session
+this way. Read the session before the first mutating call, as it sets the CSRF
+cookie.
+
 ## Email verification and password reset
 
 The hooks cover verification **by code** (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True`)
 with `useEmails().verify(code)`, and reset-by-key with
 `usePassword().confirmReset({ key, password })` — your front-end routes the
 `HEADLESS_FRONTEND_URLS` links to the matching forms.
+
+`checkKey` and `checkResetKey` send the key in a header. Cross-origin, allow
+`X-Email-Verification-Key` and `X-Password-Reset-Key` in `CORS_ALLOW_HEADERS`.

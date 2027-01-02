@@ -17,6 +17,8 @@ interface UseEmailsResult {
   remove(email: string): Promise<void>
   markPrimary(email: string): Promise<void>
   requestVerification(email: string): Promise<void>
+  /** Read which address a key verifies, without using it. */
+  checkKey(key: string): Promise<EmailVerificationInfo>
   verify(key: string): Promise<AuthFlowResponse>
   /** Resend the pending signup verification email (no session required). */
   resendVerification(): Promise<void>
@@ -53,6 +55,11 @@ function VerifyEmail() {
 - `verify` accepts either an emailed key (link flow) or a code
   (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED`). It is a flow method: it
   returns the envelope and applies any session change (completing signup).
+- `checkKey` returns the `email` and `user` of an emailed link without using it.
+  Show a button and call `verify` on click: some mail scanners open links.
+- During a pending `verify_email` flow, `add` replaces the address to verify, for
+  a user who mistyped it. The backend must set
+  `ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_CHANGE = True`.
 - `resendVerification` targets the *pending signup* flow and needs no session;
   the backend must set `ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = True`.
   It throws `AllauthRequestError` (409) when nothing is pending and (429) when

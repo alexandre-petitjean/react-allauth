@@ -20,6 +20,8 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/_allauth': 'http://localhost:8000',
+      // Provider login pages and callbacks, served by allauth itself.
+      '/accounts': 'http://localhost:8000',
     },
   },
 })

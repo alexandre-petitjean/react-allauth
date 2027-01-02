@@ -4,6 +4,9 @@ import { ForgotPasswordForm } from './ForgotPasswordForm'
 import { LoginByCodeForm } from './LoginByCodeForm'
 import { MfaAuthenticateForm } from './MfaAuthenticateForm'
 import { PasskeySignupForm } from './PasskeySignupForm'
+import { PasswordPanel } from './PasswordPanel'
+import { ProviderButtons } from './ProviderButtons'
+import { ProviderSignupForm } from './ProviderSignupForm'
 import { MfaPanel } from './MfaPanel'
 import { ResetPasswordForm } from './ResetPasswordForm'
 import { SessionsPanel } from './SessionsPanel'
@@ -35,6 +38,7 @@ export function AuthDemo() {
         <button className="button" type="button" onClick={() => void logout()}>
           Log out
         </button>
+        <PasswordPanel />
         <MfaPanel />
         <SessionsPanel />
       </section>
@@ -47,6 +51,7 @@ export function AuthDemo() {
 
   return (
     <div>
+      {flow?.current?.id === 'provider_signup' && <ProviderSignupForm />}
       {pendingVerification && <VerifyEmailForm />}
       {pendingMfa && (
         <>
@@ -57,6 +62,7 @@ export function AuthDemo() {
         </>
       )}
       <CredentialsForm title="Log in" submitLabel="Log in" onSubmit={login} />
+      <ProviderButtons />
       <LoginByCodeForm />
       <ForgotPasswordForm />
       <CredentialsForm title="Sign up" submitLabel="Sign up" onSubmit={signup} />

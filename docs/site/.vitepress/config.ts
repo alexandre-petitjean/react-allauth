@@ -30,6 +30,7 @@ export default defineConfig({
           { text: 'useConfig', link: '/hooks/use-config' },
           { text: 'usePassword', link: '/hooks/use-password' },
           { text: 'useEmails', link: '/hooks/use-emails' },
+          { text: 'usePhone', link: '/hooks/use-phone' },
           { text: 'useMFA', link: '/hooks/use-mfa' },
           { text: 'useWebAuthn', link: '/hooks/use-webauthn' },
           { text: 'useSocialAuth', link: '/hooks/use-social-auth' },

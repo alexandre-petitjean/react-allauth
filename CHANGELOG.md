@@ -4,6 +4,33 @@ All notable changes to this project are documented in this file. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2027-01-02
+
+The hooks now cover every endpoint of the allauth browser API.
+
+### Added
+
+- `usePhone` — the phone number of the account: change, verification by SMS code, and the pending `verify_phone` flow of a signup.
+- `useAuth()`: `requestReauthenticationCode`, `confirmReauthenticationCode` and `resendReauthenticationCode`, to confirm the identity of an account without a password.
+- `useAuth().refresh()` — fetch the session again after a change made outside the hooks.
+- `useAuth().requestLoginCode()` accepts `{ phone }`; `login` and `signup` accept `phone`.
+- `usePassword().checkResetKey(key)` and `useEmails().checkKey(key)` — read what an emailed key stands for before using it.
+- `usePassword().change()` sets the first password of a provider account when `current_password` is left out.
+- `useSocialAuth().getPendingSignup()` — the identity waiting in a `provider_signup` flow, to prefill the form.
+- `useWebAuthn()`: `register(name, { passwordless: true })`, and `login({ autofill: true })` for passkeys suggested in the login field.
+- `AllauthClient` is exported, for code outside React such as a router loader.
+- Documentation: Keycloak and other OpenID Connect servers.
+
+### Changed
+
+- `email` and `password` are optional in `SignupData`, as the backend decides which fields it requires.
+
+### Fixed
+
+- `usePassword().requestReset()` no longer throws when the backend resets passwords by code (`ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED`).
+- `useSocialAuth().providerSignup()` no longer requires a password, which allauth ignores there.
+- `useEmails().verify()` and `useSocialAuth().authenticateByToken()` refresh the list of a signed-in user.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

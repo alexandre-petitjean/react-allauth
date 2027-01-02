@@ -17,8 +17,10 @@ interface UseSocialAuthResult {
   redirectToProvider(providerId: string, callbackUrl: string, process?: AuthProcess): void
   /** Authenticate by handing over a token retrieved elsewhere. */
   authenticateByToken(providerId: string, token: ProviderToken, process?: AuthProcess): Promise<AuthFlowResponse>
+  /** Read the identity of a pending provider_signup flow. Throws a 409 when none is pending. */
+  getPendingSignup(): Promise<PendingProviderSignup>
   /** Complete a pending provider signup. */
-  providerSignup(data: SignupData): Promise<AuthFlowResponse>
+  providerSignup(data: ProviderSignupData): Promise<AuthFlowResponse>
   /** Disconnect a connected provider account. */
   disconnect(account: ProviderAccount): Promise<void>
 }
@@ -44,11 +46,29 @@ function GoogleButton() {
 }
 ```
 
+## Pending signup
+
+When the provider does not give everything the account needs, allauth keeps its
+identity and opens the `provider_signup` flow. Read it to prefill your form:
+
+```tsx
+if (flow?.current?.id === 'provider_signup') {
+  const { account, email } = await getPendingSignup()
+  // account.provider.name, email[0]?.email
+  await providerSignup({ email: address })
+}
+```
+
 ## Notes
 
 - `redirectToProvider` performs a full-page form POST: the browser leaves your
   app for the provider and comes back to `callbackUrl`. `process` defaults to
   `'login'`; pass `'connect'` to link a provider to the signed-in account.
+- A `form-action` directive in your Content Security Policy must list the origin
+  of each provider (e.g. `https://accounts.google.com`), or Chrome blocks the
+  redirect.
+- For Keycloak and other OpenID Connect servers, see
+  [Backend configuration](../guide/backend#keycloak-and-openid-connect).
 - `authenticateByToken` suits providers whose SDK hands you a token client-side
   (e.g. one-tap sign-in). Flow method: returns the envelope.
 - `connections` is empty (no request made) while anonymous. `disconnect` is a

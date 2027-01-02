@@ -90,9 +90,15 @@ export function AllauthProvider({
     }
   }, [client, applySession])
 
+  // A failure leaves the known session untouched: an outage is not a logout.
+  const refreshSession = useCallback(
+    async () => applyResponse(await client.getSession()),
+    [client, applyResponse],
+  )
+
   const value = useMemo(
-    () => ({ client, session, sessionError, applyResponse }),
-    [client, session, sessionError, applyResponse],
+    () => ({ client, session, sessionError, applyResponse, refreshSession }),
+    [client, session, sessionError, applyResponse, refreshSession],
   )
 
   return (

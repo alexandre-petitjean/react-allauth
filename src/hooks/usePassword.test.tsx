@@ -109,4 +109,65 @@ describe('usePassword', () => {
     })
     expect(result.current.auth.status).toBe(status)
   })
+
+  it('opens the reset-by-code flow instead of throwing on its 401', async () => {
+    server.use(
+      http.post(`${v1}/auth/password/request`, () =>
+        HttpResponse.json(
+          {
+            status: 401,
+            data: { flows: [{ id: 'password_reset_by_code', is_pending: true }] },
+            meta: { is_authenticated: false },
+          },
+          { status: 401 },
+        ),
+      ),
+    )
+    const { result } = renderHook(
+      () => ({ auth: useAuth(), password: usePassword() }),
+      { wrapper },
+    )
+    await waitFor(() => expect(result.current.auth.status).toBe('unauthenticated'))
+
+    await act(() => result.current.password.requestReset('me@example.com'))
+
+    expect(result.current.auth.flow?.current?.id).toBe('password_reset_by_code')
+  })
+
+  it('checks a reset key, sent in a header', async () => {
+    server.use(
+      http.get(`${v1}/auth/password/reset`, ({ request }) =>
+        request.headers.get('X-Password-Reset-Key') === 'good'
+          ? HttpResponse.json({ status: 200, data: { user: { id: 1, display: 'Alice' } } })
+          : HttpResponse.json(
+              { status: 400, errors: [{ message: 'Invalid.', code: 'invalid', param: 'key' }] },
+              { status: 400 },
+            ),
+      ),
+    )
+    const { result } = renderHook(() => usePassword(), { wrapper })
+
+    await expect(result.current.checkResetKey('good')).resolves.toMatchObject({
+      display: 'Alice',
+    })
+    await expect(result.current.checkResetKey('bad')).rejects.toMatchObject({
+      name: 'AllauthRequestError',
+      status: 400,
+    })
+  })
+
+  it('sets a first password without a current one', async () => {
+    let received: unknown
+    server.use(
+      http.post(`${v1}/account/password/change`, async ({ request }) => {
+        received = await request.json()
+        return HttpResponse.json({ status: 200 })
+      }),
+    )
+    const { result } = renderHook(() => usePassword(), { wrapper })
+
+    await act(() => result.current.change({ new_password: 'first-secret' }))
+
+    expect(received).toEqual({ new_password: 'first-secret' })
+  })
 })
